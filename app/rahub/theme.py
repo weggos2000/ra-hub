@@ -78,12 +78,12 @@ def readable_on(rgb):
 
 LAYOUTS = ["Hybrid", "Console", "Dashboard", "Spotlight", "Sidebar", "Minimal"]
 LAYOUT_INFO = {
-    "Hybrid": "Tabs on top, a four-panel dashboard as home",
+    "Hybrid": "Tabs on top, your widgets as a grid of cards",
     "Console": "Tabs on top, a big 'continue' card and rows you scroll through",
-    "Dashboard": "One screen of live tiles, no tabs",
-    "Spotlight": "Your game's art fills the home screen, with unlocks and ranking below",
+    "Dashboard": "Everything as tiles on one screen, no tabs",
+    "Spotlight": "Your game's art fills the screen, widgets in a strip below",
     "Sidebar": "Navigation in a rail on the left instead of tabs",
-    "Minimal": "Calm and text-first: a greeting, your numbers and three shortcuts",
+    "Minimal": "Calm and text-first: a greeting and one line per widget",
 }
 
 DEFAULTS = {
@@ -92,7 +92,8 @@ DEFAULTS = {
     # look
     "layout": "Hybrid",
     "theme": "RetroAchievements",
-    "accent": "Theme", "local_friends": [],
+    "accent": "Theme", "local_friends": [], "local_wtp": [], "stats_range": "30 days",
+    "home_widgets": {},  # layout -> widget keys; a layout not listed uses its own defaults,
     "art_backgrounds": True,
     "animations": True,
     "clock": "24-hour",

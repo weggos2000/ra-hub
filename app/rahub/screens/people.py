@@ -157,7 +157,8 @@ class FriendScreen(Screen):
     def hints(self):
         local = self.is_local()
         return [("A", "Compare game"), ("X", "Details") if self.col == 1 else None,
-                ("Y", "Press Y again to remove" if self.confirm else "Remove friend") if local else None, ("B", "Back")]
+                ("Y", "Head-to-head"),
+                ("L1", "Press L1 again to remove" if self.confirm else "Remove") if local else None, ("B", "Back")]
 
     def is_local(self):
         return any(f["User"] == self.name and f.get("Local") for f in self.store.friends)
@@ -165,7 +166,11 @@ class FriendScreen(Screen):
     def handle(self, btn):
         games, unlocks = self.lists()
         lst = (games, unlocks)[self.col]
-        if btn == "y" and self.is_local():
+        if btn == "y":
+            from .extras import HeadToHeadScreen
+            self.app.push(HeadToHeadScreen(self.app, self.name))
+            return True
+        if btn == "l1" and self.is_local():
             if self.confirm:
                 self.store.remove_local(self.name)
                 self.app.settings["local_friends"] = list(self.store.local_friends)

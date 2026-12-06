@@ -13,9 +13,10 @@ from . import ui as uimod
 from .data import Client, Store
 from .gfx import Gfx, ImageCache
 from .screens.games import GamesScreen
-from .screens.home import ConsoleHome, DashboardHome, DashboardRoot, TabRoot
+from .screens.home import ConsoleHome, TabRoot
 from .screens.login import LoginScreen
 from .screens.layouts import MinimalHome, SidebarRoot, SpotlightHome
+from .screens.widgets import DashboardGrid, WidgetGrid
 from .screens.people import FriendsScreen, ProfileScreen
 from .screens.settings import SettingsScreen
 from .theme import Settings
@@ -29,8 +30,9 @@ KEYS = {
     sdl2.SDLK_RETURN: "a", sdl2.SDLK_a: "a", sdl2.SDLK_BACKSPACE: "b", sdl2.SDLK_b: "b", sdl2.SDLK_x: "x",
     sdl2.SDLK_y: "y", sdl2.SDLK_q: "l1", sdl2.SDLK_e: "r1", sdl2.SDLK_s: "start", sdl2.SDLK_TAB: "select",
     sdl2.SDLK_ESCAPE: "menu", sdl2.SDLK_z: "l2", sdl2.SDLK_c: "r2",
+    sdl2.SDLK_i: "rs_up", sdl2.SDLK_k: "rs_down", sdl2.SDLK_j: "rs_left", sdl2.SDLK_l: "rs_right",
 }
-REPEATABLE = {"up", "down", "left", "right", "l1", "r1"}
+REPEATABLE = {"up", "down", "left", "right", "l1", "r1", "rs_up", "rs_down", "rs_left", "rs_right"}
 
 
 class App:
@@ -89,7 +91,7 @@ class App:
         user, key = self.settings["username"], self.settings["api_key"]
         # each account gets its own API cache, so switching accounts never mixes data
         self.client = Client(user, key, os.path.join(self.data_dir, "api", user or "_none"), self.cafile)
-        self.store = Store(self.client, self.settings["local_friends"] or [])
+        self.store = Store(self.client, self.settings["local_friends"] or [], self.settings["local_wtp"] or [])
         self.store.offline = bool(self.args.offline)
         if getattr(self.args, "hide_friends", False):  # for screenshots: keep other people out of them
             self.store.friends, self.store.friend_summaries, self.store.followers = [], {}, []
@@ -129,9 +131,9 @@ class App:
             return LoginScreen(self, first_run=True)
         layout = layout or self.settings["layout"]
         if layout == "Dashboard":
-            return DashboardRoot(self)
-        homes = {"Console": ConsoleHome, "Spotlight": SpotlightHome, "Sidebar": DashboardHome, "Minimal": MinimalHome}
-        home = homes.get(layout, DashboardHome)(self)
+            return DashboardGrid(self)
+        homes = {"Console": ConsoleHome, "Spotlight": SpotlightHome, "Minimal": MinimalHome}
+        home = homes[layout](self) if layout in homes else WidgetGrid(self, cols=3)
         tabs = [("Home", home), ("Games", GamesScreen(self)), ("Friends", FriendsScreen(self)),
                 ("Profile", ProfileScreen(self)), ("Settings", SettingsScreen(self, as_tab=True))]
         if layout == "Sidebar":
@@ -164,6 +166,8 @@ class App:
             sdl2.SDL_RenderSetClipRect(r, None)
             sdl2.SDL_RenderSetViewport(r, None)
             sdl2.SDL_RenderSetScale(r, 1.0, 1.0)
+            if saved_clip:  # the caller was drawing inside a clip: put it back
+                sdl2.SDL_RenderSetClipRect(r, sdl2.SDL_Rect(*saved_clip[-1]))
 
     def rebuild(self, keep_settings_open=False):
         for scr in self.stack:
@@ -267,8 +271,10 @@ class App:
                         self.press(d)
                     elif val < 8000:
                         self.triggers.discard(d)
-                elif axis in (0, 1):
-                    neg, pos = ("left", "right") if axis == 0 else ("up", "down")
+                elif axis in (0, 1, 3, 4):
+                    # left stick = d-pad; right stick (3/4 on the TrimUI's Xbox-style pad) = separate rs_* input
+                    neg, pos = {0: ("left", "right"), 1: ("up", "down"),
+                                3: ("rs_left", "rs_right"), 4: ("rs_up", "rs_down")}[axis]
                     for d, on in ((neg, val < -20000), (pos, val > 20000)):
                         if on and d not in self.held:
                             self._down(d)

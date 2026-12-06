@@ -1,4 +1,4 @@
-"""The three home layouts and the tab bar that hosts two of them."""
+"""Home building blocks: panels shared by the layouts, the Console home and the tab bar."""
 import math
 import time
 
@@ -96,7 +96,7 @@ def draw_friends_panel(g, app, x, y, w, h, focused, rows=3):
     section_title(g, c, "Friends", x + 22, y + 18, extra)
     fr = sorted_friends(app)
     if not fr:
-        msg = "Loading…" if st.busy() else ("Nobody online" if st.friends else "Not following anyone yet")
+        msg = "Loading…" if st.busy() else ("Nobody online" if st.friends else "No friends yet")
         return empty_note(g, c, msg, x, y + 30, w, h - 30)
     rh = (h - 62) // rows - 8
     for i, f in enumerate(fr[:rows]):
@@ -130,62 +130,14 @@ def draw_recent_panel(g, app, x, y, w, h, focused):
                x + 22, ly + 30, 15, c["dim"], "medium", max_w=w - 44)
 
 
-class DashboardHome(Screen):
-    """Hybrid layout's Home tab: everything at a glance in four panels."""
-    title = "Home"
-    # focus grid: 0 profile, 1 now playing (left column); 2 friends, 3 recent (right column)
-
-    def __init__(self, app):
-        super().__init__(app)
-        self.focus = 1
-
-    def hints(self):
-        return [("A", "Open")]
-
-    def handle(self, btn):
-        f = self.focus
-        moves = {
-            "up": {1: 0, 3: 2},
-            "down": {0: 1, 2: 3},
-            "right": {0: 2, 1: 3},
-            "left": {2: 0, 3: 1},
-        }
-        if btn in moves:
-            if f in moves[btn]:
-                self.focus = moves[btn][f]
-                return True
-            return False
-        if btn == "a":
-            if f == 0:
-                self.app.open_section("Profile", ProfileScreen)
-            elif f == 1:
-                game, _ = now_playing(self.store)
-                if game:
-                    self.app.push(GameScreen(self.app, game.get("GameID") or game.get("ID"), game.get("Title")))
-            elif f == 2:
-                self.app.push(LeaderboardScreen(self.app))
-            elif f == 3:
-                self.app.push(RecentScreen(self.app))
-            return True
-        return False
-
-    def draw(self, g, x, y, w, h):
-        lw = int((w - 2 * PAD - 22) * 0.6)  # scales with the content width (e.g. next to the sidebar)
-        lx, ty = x + PAD, y + 14
-        rx = lx + lw + 22
-        rw = x + w - PAD - rx
-        ph = 120
-        draw_profile_strip(g, self.app, lx, ty, lw, ph, self.focus == 0)
-        draw_now_playing(g, self.app, lx, ty + ph + 18, lw, h - 28 - ph - 18, self.focus == 1)
-        fh = 250
-        draw_widget(g, self.app, rx, ty, rw, fh, self.focus == 2)
-        draw_recent_panel(g, self.app, rx, ty + fh + 18, rw, h - 28 - fh - 18, self.focus == 3)
-
-
 class ConsoleHome(Screen):
-    """Console layout's Home: a big 'continue' hero, then rows you scroll through."""
+    """Console layout's Home: a big 'continue' hero, then rows you scroll through.
+    Rows follow the home widget list; list-like widgets become scrolling rows of cards."""
     title = "Home"
-    ROWS = ["hero", "games", "unlocks", "leaderboard", "friends"]
+    LIST_ROWS = {"now": "hero", "games": "games", "recent": "unlocks", "leaderboard": "leaderboard",
+                 "friends": "friends"}
+    HEIGHTS = {"hero": 250, "games": 236, "unlocks": 240, "leaderboard": 216, "friends": 176, "profile": 120,
+               "aotw": 250}
 
     def __init__(self, app):
         super().__init__(app)
@@ -193,6 +145,11 @@ class ConsoleHome(Screen):
         self.idx = {"games": 0, "unlocks": 0, "leaderboard": 0, "friends": 0}
         self.hscroll = {k: Scroller() for k in self.idx}
         self.vscroll = Scroller()
+
+    @property
+    def ROWS(self):
+        from .widgets import home_keys
+        return [self.LIST_ROWS.get(k, k) for k in home_keys(self.app)]
 
     def row_items(self, name):
         st = self.store
@@ -211,9 +168,13 @@ class ConsoleHome(Screen):
         return [("A", "Open")]
 
     def handle(self, btn):
-        name = self.ROWS[self.row]
+        rows = self.ROWS
+        if not rows:
+            return False
+        self.row = min(self.row, len(rows) - 1)
+        name = rows[self.row]
         if btn == "down":
-            if self.row < len(self.ROWS) - 1:
+            if self.row < len(rows) - 1:
                 self.row += 1
                 return True
             return False
@@ -222,17 +183,17 @@ class ConsoleHome(Screen):
                 self.row -= 1
                 return True
             return False
-        if btn in ("left", "right") and name != "hero":
+        if btn in ("left", "right") and name in self.idx:
             n = len(self.row_items(name))
             if n:
                 d = 1 if btn == "right" else -1
                 self.idx[name] = max(0, min(n - 1, self.idx[name] + d))
             return True
         if btn == "a":
-            if name == "hero":
-                game, _ = now_playing(self.store)
-                if game:
-                    self.app.push(GameScreen(self.app, game.get("GameID") or game.get("ID"), game.get("Title")))
+            if name not in self.idx:  # hero and card rows
+                from .widgets import WIDGETS
+                key = "now" if name == "hero" else name
+                WIDGETS[key].open(self.app)
                 return True
             items = self.row_items(name)
             if not items:
@@ -255,35 +216,45 @@ class ConsoleHome(Screen):
             s.update(dt)
 
     def draw(self, g, x, y, w, h):
+        from .widgets import WIDGETS
         c = self.c
-        heights = {"hero": 250, "games": 236, "unlocks": 240, "leaderboard": 216, "friends": 176}
+        rows = self.ROWS
+        if not rows:
+            return empty_note(g, c, "Your home screen is empty. Add widgets in Settings > Home screen.", x, y, w, h)
+        self.row = min(self.row, len(rows) - 1)
         gap = 18
-        tops, acc = {}, 0
-        for name in self.ROWS:
-            tops[name] = acc
-            acc += heights[name] + gap
-        cur = self.ROWS[self.row]
-        self.vscroll.follow(tops[cur], heights[cur], h - 16, acc, margin=10)
+        tops, acc = [], 0
+        for name in rows:
+            tops.append(acc)
+            acc += self.HEIGHTS.get(name, 230) + gap
+        cur = rows[self.row]
+        self.vscroll.follow(tops[self.row], self.HEIGHTS.get(cur, 230), h - 16, acc, margin=10)
         g.push_clip(x, y, w, h)
         base = y + 12 - int(self.vscroll.offset)
-        # hero
-        hy = base + tops["hero"]
-        draw_now_playing(g, self.app, x + PAD, hy, w - 2 * PAD, heights["hero"], cur == "hero", big=False)
-        # rows
-        self.draw_row(g, "games", "Recently played", x, base + tops["games"], w, heights["games"], 172, 170,
-                      self.draw_game_card)
-        self.draw_row(g, "unlocks", "Latest unlocks", x, base + tops["unlocks"], w, heights["unlocks"], 172, 196,
-                      self.draw_badge_card)
-        self.draw_row(g, "leaderboard", "Leaderboard · " + current_mode(self.app), x, base + tops["leaderboard"], w,
-                      heights["leaderboard"], 172, 172, self.draw_rank_card)
-        self.draw_row(g, "friends", "Friends", x, base + tops["friends"], w, heights["friends"], 128, 128,
-                      self.draw_friend_card)
+        specs = {
+            "games": ("Recently played", 172, 170, self.draw_game_card),
+            "unlocks": ("Latest unlocks", 172, 196, self.draw_badge_card),
+            "leaderboard": ("Leaderboard · " + current_mode(self.app), 172, 172, self.draw_rank_card),
+            "friends": ("Friends", 128, 128, self.draw_friend_card),
+        }
+        for i, name in enumerate(rows):
+            ry = base + tops[i]
+            rh = self.HEIGHTS.get(name, 230)
+            if ry > y + h or ry + rh < y:
+                continue
+            focused = i == self.row
+            if name == "hero":
+                draw_now_playing(g, self.app, x + PAD, ry, w - 2 * PAD, rh, focused, big=False)
+            elif name in specs:
+                label, cw, ch, fn = specs[name]
+                self.draw_row(g, name, label, x, ry, w, rh, cw, ch, fn, focused)
+            else:
+                WIDGETS[name].draw(g, self.app, x + PAD, ry, w - 2 * PAD, rh, focused)
         g.pop_clip()
 
-    def draw_row(self, g, name, label, x, y, w, h, cw, ch, draw_item):
+    def draw_row(self, g, name, label, x, y, w, h, cw, ch, draw_item, focused_row):
         c = self.c
         items = self.row_items(name)
-        focused_row = self.ROWS[self.row] == name
         count = len(items)
         section_title(g, c, label, x + PAD + 4, y, str(count) if count and name != "leaderboard" else None)
         if not items:
@@ -396,6 +367,9 @@ class TabRoot(Screen):
 
     def hints(self):
         extra = [("L1 R1", "Tabs")]
+        if self.title == "Home" and not isinstance(self.screen(), WidgetGridType()):
+            from .widgets import hidden_hint
+            extra.insert(0, hidden_hint(self.app))
         if self.title != "Settings":
             extra.append(("SELECT", "Settings"))
         return self.screen().hints() + extra
@@ -409,6 +383,9 @@ class TabRoot(Screen):
             return True
         if self.screen().handle(btn):
             return True
+        if btn == "r2" and self.title == "Home":  # page 2: the hidden widgets
+            from .widgets import open_hidden
+            return open_hidden(self.app)
         if btn == "b" and self.cur != 0:  # B on any other tab goes back to Home first
             self.cur = 0
             return True
@@ -478,139 +455,6 @@ def gear_texture(g, size, color):
     return _gear_cache[key]
 
 
-TILES = [
-    # key, label, (col, row, colspan) in a 4x2 grid
-    ("now", "Now playing", (0, 0, 2)),
-    ("profile", "Profile", (2, 0, 1)),
-    ("friends", "Friends", (3, 0, 1)),
-    ("recent", "Recent unlocks", (0, 1, 2)),
-    ("games", "Games", (2, 1, 1)),
-    ("settings", "Settings", (3, 1, 1)),
-]
-
-
-class DashboardRoot(Screen):
-    """Dashboard layout: one screen of live tiles; A opens the full view."""
-    title = "RA Hub"
-
-    def __init__(self, app):
-        super().__init__(app)
-        self.sel = 0
-
-    def hints(self):
-        return [("A", "Open"), ("START", "Refresh"), ("B", "Quit")]
-
-    def cell(self, i):
-        return TILES[i][2]
-
-    def handle(self, btn):
-        col, row, span = self.cell(self.sel)
-        target = None
-        if btn in ("left", "right"):
-            d = -1 if btn == "left" else 1
-            nc = col - 1 if d < 0 else col + span
-            target = next((i for i, t in enumerate(TILES) if t[2][1] == row and t[2][0] <= nc < t[2][0] + t[2][2]), None)
-        elif btn in ("up", "down"):
-            nr = row + (-1 if btn == "up" else 1)
-            target = next((i for i, t in enumerate(TILES) if t[2][1] == nr and t[2][0] <= col < t[2][0] + t[2][2]), None)
-        elif btn == "a":
-            self.open(TILES[self.sel][0])
-            return True
-        else:
-            return False
-        if target is not None:
-            self.sel = target
-        return True
-
-    def open(self, key):
-        app = self.app
-        if key == "now":
-            game, _ = now_playing(self.store)
-            if game:
-                app.push(GameScreen(app, game.get("GameID") or game.get("ID"), game.get("Title")))
-        elif key == "profile":
-            app.push(ProfileScreen(app))
-        elif key == "friends":
-            app.push(FriendsScreen(app))
-        elif key == "recent":
-            app.push(RecentScreen(app))
-        elif key == "games":
-            app.push(GamesScreen(app))
-        elif key == "settings":
-            app.push(SettingsScreen(app))
-
-    def draw_header(self, g):
-        c = self.c
-        g.text("RA Hub", PAD, 18, 30, c["text"], "bold")
-        tw = g.text_size("RA Hub", 30, "bold")[0]
-        g.text(self.store.user, PAD + tw + 16, 28, 20, c["dim"], "medium")
-        draw_status(g, c, self.app)
-
-    def draw(self, g, x, y, w, h):
-        c = self.c
-        gap = 20
-        cw = (w - 2 * PAD - 3 * gap) / 4
-        rh = (h - 28 - gap) / 2
-        for i, (key, label, (col, row, span)) in enumerate(TILES):
-            tx = int(x + PAD + col * (cw + gap))
-            ty = int(y + 14 + row * (rh + gap))
-            tw = int(span * cw + (span - 1) * gap)
-            th = int(rh)
-            focused = i == self.sel
-            if key == "now":
-                draw_now_playing(g, self.app, tx, ty, tw, th, focused, big=False)
-            elif key == "recent":
-                draw_recent_panel(g, self.app, tx, ty, tw, th, focused)
-            elif key == "friends":
-                draw_widget(g, self.app, tx, ty, tw, th, focused, rows=3)
-            else:
-                self.small_tile(g, key, label, tx, ty, tw, th, focused)
-
-    def small_tile(self, g, key, label, x, y, w, h, focused):
-        c = self.c
-        st = self.store
-        panel(g, c, x, y, w, h, focused, r=18)
-        if key == "settings":
-            return self.settings_tile(g, x, y, w, h, focused)
-        section_title(g, c, label, x + 22, y + 18)
-        s = st.summary or {}
-        if key == "profile":
-            avatar(g, c, st.user, x + 22, y + 56, 84, s.get("Status") == "Online")
-            g.text("{:,}".format(int(s.get("TotalPoints") or 0)), x + 22, y + 156, 32, c["accent"], "bold")
-            g.text("Rank #{:,}".format(int(s["Rank"])) if s.get("Rank") else "points", x + 22, y + 198, 16, c["dim"],
-                   "medium")
-        elif key == "games":
-            cnt = st.counts()
-            g.text(str(cnt["games"]), x + 22, y + 56, 54, c["text"], "bold")
-            g.text("games with progress", x + 22, y + 128, 16, c["dim"], "medium")
-            g.text("%d beaten · %d mastered" % (cnt["beaten"], cnt["mastered"] + cnt["completed"]), x + 22, y + 156, 16,
-                   c["dim"], "medium", max_w=w - 44)
-
-    def settings_tile(self, g, x, y, w, h, focused):
-        """A cog (turning slowly while selected), 'Settings', and chips for the current setup."""
-        c = self.c
-        st = self.app.settings
-        size = 104
-        if focused and st["animations"]:
-            self.gear_angle = (getattr(self, "gear_angle", 0.0) + 0.6) % 360
-        tex = gear_texture(g, size, c["accent"] if focused else c["dim"])
-        gx, gy = x + (w - size) // 2, y + 34
-        g.circle(gx + size / 2, gy + size / 2, size // 2 + 16, c["panel_lo"])
-        g.blit(tex, gx, gy, size, size, getattr(self, "gear_angle", 0.0))
-        g.text("Settings", x + w // 2, gy + size + 26, 24, c["text"], "bold", "center")
-        # chips: theme colors, layout, hardcore
-        chips = [st["layout"], "Hardcore" if st["hardcore_only"] else "All unlocks"]
-        widths = [g.text_size(t, 14, "bold")[0] + 20 for t in chips]
-        sw = 3 * 14 + 2 * 4 + 16
-        total = sw + sum(widths) + 8 * len(chips)
-        cx = x + (w - total) // 2
-        cy = gy + size + 70
-        g.rrect(cx, cy, sw, 26, 13, c["panel_lo"])
-        for i, col in enumerate((c["accent"], c["accent2"], c["good"])):
-            g.circle(cx + 15 + i * 18, cy + 13, 6, col)
-        cx += sw + 8
-        for t, tw in zip(chips, widths):
-            hc = t == "Hardcore"
-            g.rrect(cx, cy, tw, 26, 13, c["good"] if hc else c["panel_lo"])
-            g.text(t, cx + 10, cy + 4, 14, (16, 24, 18) if hc else c["dim"], "bold")
-            cx += tw + 8
+def WidgetGridType():
+    from .widgets import WidgetGrid
+    return WidgetGrid

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 API = "https://retroachievements.org/API/"
 MEDIA = "https://media.retroachievements.org"
-UA = "RAHub/0.7 (CrossMix handheld app)"
+UA = "RAHub/0.8 (CrossMix handheld app)"
 
 
 # App-wide display preferences the data helpers need (set by the app from settings).
@@ -164,11 +164,14 @@ class Store:
     """Holds everything the screens show. Loading runs in background threads;
     screens just read the attributes and redraw."""
 
-    def __init__(self, client, local_friends=()):
+    def __init__(self, client, local_friends=(), local_wtp=()):
         self.c = client
         self.user = client.user
         self.local_friends = list(local_friends)  # people added in RA Hub only (the API can't follow)
         self.followers = None       # GetUsersFollowingMe results, loaded on demand
+        self.local_wtp = [dict(e, Local=True) for e in local_wtp]  # Want to Play entries kept in RA Hub only
+        self.extra = {}             # key -> API result for the extra screens (stats, leaderboards, ...)
+        self.extra_err = {}
         self.summary = None
         self.progress = []
         self.awards = None
@@ -243,6 +246,100 @@ class Store:
             self._bump()
         threading.Thread(target=job, daemon=True).start()
 
+    def fetch(self, key, endpoint, empty_if_missing=False, **params):
+        """Cached result right away (or None), refreshed once per session in the background.
+        empty_if_missing: a 422/404 means "nothing there" (e.g. no leaderboard entries), not an error."""
+        if key not in self.extra:
+            self.extra[key] = self.c.cached(endpoint, **params)
+            if not self.offline:
+                def fn():
+                    try:
+                        self.extra[key] = self.c.call(endpoint, **params)
+                        self.extra_err.pop(key, None)
+                    except RAError as e:
+                        if empty_if_missing and ("422" in str(e) or "404" in str(e)):
+                            self.extra[key] = {"Count": 0, "Total": 0, "Results": []}
+                        else:
+                            print("fetch failed", key, e, flush=True)
+                            self.extra_err[key] = str(e)
+                self._run("x-%r" % (key,), fn)
+        return self.extra[key]
+
+    def fetching(self, key):
+        return ("x-%r" % (key,)) in self.loading
+
+    # ----- extras -----
+    def aotw(self):
+        return self.fetch("aotw", "API_GetAchievementOfTheWeek")
+
+    def earned(self):
+        """Every achievement you've unlocked, newest first (hardcore-only setting respected)."""
+        data = self.fetch("earned", "API_GetAchievementsEarnedBetween", u=self.user, f=0, t=2000000000)
+        if data is None:
+            return None
+        out = []
+        for e in data if isinstance(data, list) else []:
+            if PREFS["hardcore_only"] and not e.get("HardcoreMode"):
+                continue
+            out.append({"ID": e.get("AchievementID"), "Title": e.get("Title"), "Description": e.get("Description"),
+                        "Points": e.get("Points"), "TrueRatio": e.get("TrueRatio"), "BadgeName": e.get("BadgeName"),
+                        "GameID": e.get("GameID"), "GameTitle": e.get("GameTitle"), "GameIcon": e.get("GameIcon"),
+                        "ConsoleName": e.get("ConsoleName"), "DateAwarded": e.get("Date"),
+                        "HardcoreAchieved": e.get("HardcoreMode"), "Type": e.get("Type")})
+        out.sort(key=lambda a: a["DateAwarded"] or "", reverse=True)
+        return out
+
+    def want_to_play(self):
+        """Your RA Want to Play list plus games added in RA Hub (None while the RA list loads)."""
+        d = self.fetch("wtp", "API_GetUserWantToPlayList", u=self.user, c=500)
+        if d is None and not self.local_wtp:
+            return None
+        ra = (d or {}).get("Results", [])
+        ids = {int(e.get("ID") or 0) for e in ra}
+        return ra + [e for e in self.local_wtp if int(e["ID"]) not in ids]
+
+    def wtp_state(self, gid):
+        """'ra' if the game is on your RA list, 'local' if only in RA Hub, else None."""
+        gid = int(gid)
+        d = self.extra.get("wtp") or {}
+        if any(int(e.get("ID") or 0) == gid for e in d.get("Results", [])):
+            return "ra"
+        if any(int(e["ID"]) == gid for e in self.local_wtp):
+            return "local"
+        return None
+
+    def add_wtp(self, entry):
+        if self.wtp_state(entry["ID"]) is None:
+            self.local_wtp.append(dict(entry, Local=True))
+            self._bump()
+
+    def remove_wtp(self, gid):
+        self.local_wtp = [e for e in self.local_wtp if int(e["ID"]) != int(gid)]
+        self._bump()
+
+    def consoles(self):
+        d = self.fetch("consoles", "API_GetConsoleIDs", a=1, g=1)
+        return None if d is None else sorted(d, key=lambda c: c.get("Name", "").lower())
+
+    def game_list(self, console_id):
+        return self.fetch(("gamelist", int(console_id)), "API_GetGameList", i=int(console_id), f=1)
+
+    def friend_progress(self, name):
+        d = self.fetch(("progress", name), "API_GetUserCompletionProgress", u=name, c=500)
+        return None if d is None else d.get("Results", [])
+
+    def game_leaderboards(self, gid):
+        d = self.fetch(("lbs", gid), "API_GetGameLeaderboards", i=gid, c=500)
+        return None if d is None else d.get("Results", [])
+
+    def my_game_leaderboards(self, gid):
+        d = self.fetch(("mylbs", gid), "API_GetUserGameLeaderboards", empty_if_missing=True, i=gid, u=self.user,
+                       c=500)
+        return None if d is None else {r["ID"]: r.get("UserEntry") for r in d.get("Results", [])}
+
+    def leaderboard_entries(self, lbid):
+        return self.fetch(("lb", lbid), "API_GetLeaderboardEntries", i=lbid, c=100)
+
     def load_followers(self):
         if self.followers is None:
             self.followers = (self.c.cached("API_GetUsersFollowingMe", c=100) or {}).get("Results")
@@ -297,6 +394,7 @@ class Store:
             # local friends' points come from their summaries, so rebuild once those are in
             self.friends = self._with_local([f for f in self.friends if not f.get("Local")])
 
+        self.extra.clear()  # extra screens re-fetch what they show
         self._run("me", me)
         self._run("friends", friends)
 

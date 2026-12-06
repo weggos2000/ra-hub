@@ -6,11 +6,17 @@ A RetroAchievements app for handhelds running **CrossMix-OS** (made on a TrimUI 
 
 ## Features
 
-- **Home:** your last played game, recent unlocks, and a leaderboard widget against the people you follow
+- **Home widgets:** last played game, profile, recent unlocks, leaderboard, Achievement of the Week, stats, trophy case, friends, games, Want to Play and head-to-head. Choose which are on Home and their order (per layout) in Settings > Home screen; hidden ones are on page 2 (R2)
 - **Games:** every game with progress, sortable; open one to see all its achievements with filters (all, unlocked, locked, hardcore, softcore)
 - **Compare with friends:** open a game from a friend's page to see their unlocks next to yours
 - **Add friends:** search any username, add them to RA Hub, or scan a QR code to follow them on RetroAchievements from your phone. People who follow you show up as suggestions
 - **Leaderboard:** you and the people you follow, ranked by hardcore points, softcore points, both, or RetroPoints
+- **Game leaderboards:** every leaderboard of a game, with your rank and the top entries
+- **Head-to-head:** you against a friend across all games you both play
+- **Stats:** points per day, week or month over 7 days, 30 days, 90 days, a year or all time, plus streaks, best day and top consoles
+- **Trophy case:** every badge you've earned
+- **Want to Play:** your RetroAchievements list, plus games you add in RA Hub from any game page or by browsing any console's games (Find games)
+- **Achievement of the Week:** this week's challenge and whether you have it
 - **Profile:** points, rank, beaten and mastered games, and awards
 - **Hardcore-only mode:** hide everything you unlocked in softcore
 - **Sign in from your phone:** scan a QR code and type your API key on your phone, or use the on-screen keyboard
@@ -24,6 +30,7 @@ A RetroAchievements app for handhelds running **CrossMix-OS** (made on a TrimUI 
 | ![Console](docs/screenshots/home-console.png) | ![Minimal](docs/screenshots/home-minimal.png) |
 | ![Games](docs/screenshots/games.png) | ![Game](docs/screenshots/game.png) |
 | ![Settings](docs/screenshots/settings.png) | ![Layout preview](docs/screenshots/layout-preview.png) |
+| ![Stats](docs/screenshots/stats.png) | |
 
 ## Install
 
@@ -44,7 +51,9 @@ Your username and key are stored only on the handheld, in `Apps/RAHub/data/setti
 | B | Back (from a tab: back to Home) |
 | L1 / R1 | Switch tabs |
 | X / Y | Context actions (shown in the bottom bar) |
+| R2 | On Home: page 2 with your hidden widgets |
 | L2 / R2 | Switch hardcore / all counting when comparing |
+| Right stick | Scroll the preview in the layout preview and Home screen editor |
 | Select | Settings |
 | Start | Refresh |
 | Menu | Quit |

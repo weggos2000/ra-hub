@@ -118,7 +118,7 @@ def draw_widget(g, app, x, y, w, h, focused, rows=3):
     g.text(mode, x + 22 + tw + 12, y + 18, 17, c["faint"], "medium")
     es = ranked(st, mode)
     if len(es) < 2:
-        msg = "Loading…" if st.busy() else "Follow people to compete"
+        msg = "Loading…" if st.busy() else "Add friends to compete"
         return empty_note(g, c, msg, x, y + 30, w, h - 30)
     # always show the top rows, and make sure your own row is visible
     me_i = next(i for i, e in enumerate(es) if e["me"])

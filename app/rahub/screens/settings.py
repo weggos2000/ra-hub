@@ -14,6 +14,7 @@ ITEMS = [
     ("signout", "Sign out", "Forget your account on this handheld", "action"),
     "Look",
     ("layout", "Layout", "Press A to preview the layouts", "choice"),
+    ("home", "Home screen", "Choose which widgets are on Home, and their order", "action"),
     ("theme", "Color theme", "The app's colors", "choice"),
     ("accent", "Accent color", "Highlight color on top of the theme (Theme = the theme's own)", "choice"),
     ("art_backgrounds", "Game art backgrounds", "Blurred game screenshots behind the now-playing card", "toggle"),
@@ -67,6 +68,9 @@ class SettingsScreen(Screen):
             return s["username"] or "Not signed in"
         if key == "clear":
             return self.cache_size()
+        if key == "home":
+            from .widgets import hidden_keys, home_keys
+            return "%d on Home · %d on page 2" % (len(home_keys(self.app)), len(hidden_keys(self.app)))
         if key == "signout":
             return "Press A again to confirm" if self.confirm_signout else ""
         if kind == "toggle":
@@ -114,6 +118,9 @@ class SettingsScreen(Screen):
         from .login import LoginScreen
         if key == "account":
             self.app.push(LoginScreen(self.app))
+        elif key == "home":
+            from .widgets import HomeEditor
+            self.app.push(HomeEditor(self.app))
         elif key == "signout":
             if not self.confirm_signout:
                 self.confirm_signout = True
@@ -243,7 +250,7 @@ class LayoutPreview(Screen):
         self.roots = {}
 
     def hints(self):
-        return [("A", "Use this layout"), ("D-PAD", "Browse"), ("B", "Cancel")]
+        return [("A", "Use this layout"), ("D-PAD", "Browse"), ("R-STICK", "Scroll"), ("B", "Cancel")]
 
     def root(self, name):
         if name not in self.roots:
@@ -269,6 +276,8 @@ class LayoutPreview(Screen):
                 self.app.rebuild(keep_settings_open=True)
         elif btn == "b":
             self.close()
+        elif btn in ("rs_up", "rs_down"):  # right stick moves around inside the previewed home
+            self.root(LAYOUTS[self.i]).handle(btn[3:])
         return True
 
     def draw(self, g, x, y, w, h):

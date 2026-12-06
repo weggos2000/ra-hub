@@ -14,7 +14,16 @@ class GamesScreen(Screen):
     def __init__(self, app):
         super().__init__(app)
         self.sel = 0
+        self.console = "All consoles"
         self.scroll = Scroller()
+
+    def consoles(self):
+        names = sorted({p.get("ConsoleName") or "?" for p in self.store.progress})
+        return ["All consoles"] + names
+
+    @property
+    def subtitle(self):
+        return None if self.console == "All consoles" else self.console
 
     @property
     def sort(self):
@@ -22,6 +31,8 @@ class GamesScreen(Screen):
 
     def items(self):
         games = list(self.store.progress)
+        if self.console != "All consoles":
+            games = [p for p in games if (p.get("ConsoleName") or "?") == self.console]
         if self.app.settings["hide_empty_games"]:
             games = [p for p in games if game_progress_numbers(p)[0] > 0]
         recent = lambda p: p.get("MostRecentAwardedDate") or ""
@@ -37,12 +48,20 @@ class GamesScreen(Screen):
         return games
 
     def hints(self):
-        return [("A", "Open"), ("Y", "Sort: " + self.sort)]
+        short = self.console if self.console == "All consoles" else self.console.split("/")[0]
+        short = short if len(short) < 20 else short[:18] + "…"
+        return [("A", "Open"), ("X", short if self.console == "All consoles" else "Console: " + short),
+                ("Y", "Sort: " + self.sort)]
 
     def handle(self, btn):
-        n = len(self.items())
+        n = len(self.items()) + 1  # + the "Find games" tile
         if btn == "y":
             self.app.settings["game_sort"] = SORTS[(SORTS.index(self.sort) + 1) % len(SORTS)]
+            self.sel = 0
+            return True
+        if btn == "x":
+            cs = self.consoles()
+            self.console = cs[(cs.index(self.console) + 1) % len(cs)] if self.console in cs else cs[0]
             self.sel = 0
             return True
         if not n:
@@ -58,7 +77,12 @@ class GamesScreen(Screen):
                 return False
             self.sel -= self.COLS
         elif btn == "a":
-            g = self.items()[self.sel]
+            items = self.items()
+            if self.sel >= len(items):
+                from .extras import FindGamesScreen
+                self.app.push(FindGamesScreen(self.app))
+                return True
+            g = items[self.sel]
             self.app.push(GameScreen(self.app, g["GameID"], g.get("Title")))
         else:
             return False
@@ -76,9 +100,9 @@ class GamesScreen(Screen):
         gap = 22
         tw = (w - 2 * PAD - gap * (self.COLS - 1)) // self.COLS
         th = 286
-        self.sel = min(self.sel, len(items) - 1)
+        self.sel = min(self.sel, len(items))
         row = self.sel // self.COLS
-        rows = (len(items) + self.COLS - 1) // self.COLS
+        rows = (len(items) + 1 + self.COLS - 1) // self.COLS
         self.scroll.follow(row * (th + gap), th, h - 24, rows * (th + gap))
         g.push_clip(x, y, w, h)
         top = y + 16 - int(self.scroll.offset)
@@ -89,6 +113,15 @@ class GamesScreen(Screen):
             if ty > y + h or ty + th < y:
                 continue
             self.draw_tile(g, p, tx, ty, tw, th, i == self.sel)
+        r, col = divmod(len(items), self.COLS)
+        tx, ty = x + PAD + col * (tw + gap), top + r * (th + gap)
+        focused = self.sel == len(items)
+        panel(g, c, tx, ty, tw, th, focused, color=None if focused else c["panel_lo"])
+        g.circle(tx + tw // 2, ty + 100, 44, c["accent"] if focused else c["panel_hi"])
+        g.text("+", tx + tw // 2, ty + 98, 56, c["accent_text"] if focused else c["dim"], "bold", "center",
+               valign="middle")
+        g.text("Find games", tx + tw // 2, ty + 176, 21, c["text"], "bold", "center")
+        g.text("Browse any console", tx + tw // 2, ty + 210, 15, c["dim"], "medium", "center")
         g.pop_clip()
 
     def draw_tile(self, g, p, x, y, w, h, focused):
@@ -171,6 +204,9 @@ class GameScreen(Screen):
 
     def __init__(self, app, game_id, title=None, friend=None):
         super().__init__(app)
+        self.card_focus = False
+        self.card_btn = 0
+        self.card_note = None
         self.gid = int(game_id)
         self.title_hint = title
         self.friend = friend if friend and friend != self.store.user else None
@@ -236,8 +272,16 @@ class GameScreen(Screen):
         return [a for a in achs if keep(a)] if keep else achs
 
     def hints(self):
+        if self.card_focus and not self.friend:
+            if self.card_btn == 1:
+                state = self.store.wtp_state(self.gid)
+                a = None if state == "ra" else ("A", "Remove" if state == "local" else "Add to Want to Play")
+                return [a, ("X", "Add on RA (phone)"), ("RIGHT", "Achievements"), ("B", "Back")]
+            return [("A", "Leaderboards"), ("RIGHT", "Achievements"), ("B", "Back")]
         with self.counting():
             h = [("A", "Details"), ("X", "Show: " + self.filter_name)]
+        if not self.friend:
+            h.append(("LEFT", "Leaderboards"))
         if self.friend:
             h.append(("L2", "Count: " + ("Hardcore" if self.count_hardcore else "All")))
         return h + [("Y", "Other friend" if self.friend else "Compare"), ("B", "Back")]
@@ -248,6 +292,33 @@ class GameScreen(Screen):
 
     def _handle(self, btn):
         achs = self.achievements()
+        if not self.friend:
+            if btn == "left":
+                self.card_focus = True
+                return True
+            if btn == "right":
+                self.card_focus = False
+                return True
+            if self.card_focus and btn in ("up", "down"):
+                self.card_btn = 0 if btn == "up" else 1
+                return True
+            if self.card_focus and btn == "a" and self.card_btn == 0:
+                from .extras import GameLeaderboardsScreen
+                info = self.info() or {}
+                self.app.push(GameLeaderboardsScreen(self.app, self.gid, info.get("Title") or self.title))
+                return True
+            if self.card_focus and btn == "a" and self.card_btn == 1:
+                from .extras import toggle_wtp
+                info = self.info()
+                if info:
+                    self.card_note = toggle_wtp(self.app, info, self.gid)
+                return True
+            if self.card_focus and btn == "x" and self.card_btn == 1:
+                from .extras import GAME_URL, LinkQR
+                self.app.overlay = LinkQR(self.app, GAME_URL % self.gid, "Want to Play on RetroAchievements",
+                                          "Scan to open this game on your phone, sign in, and use the Want to Play "
+                                          "button there. That puts it on your RA list everywhere.")
+                return True
         if btn in ("l2", "r2") and self.friend:
             self.count_hardcore = not self.count_hardcore
             PREFS["hardcore_only"] = self.count_hardcore  # for the rest of this call
@@ -288,7 +359,7 @@ class GameScreen(Screen):
         panel(g, c, lx, ly, lw, lh)
         if info is None:
             return empty_note(g, c, "Loading…", lx, ly, lw, lh)
-        art_h = 130 if self.friend else 260
+        art_h = 130 if self.friend else 150
         g.image(info.get("ImageBoxArt") or info.get("ImageIcon"), lx + 30, ly + 24, lw - 60, art_h, "contain")
         ty = ly + 24 + art_h + 16
         tl = g.wrap(info.get("Title") or "", 24, "bold", lw - 48, 2)
@@ -305,6 +376,18 @@ class GameScreen(Screen):
                        c["mastered"] if total and got == total else c["accent2"])
             g.text("%d / %d points" % (earned, possible), lx + 24, py + 60, 17, c["dim"], "medium")
             award_chip(g, c, info.get("HighestAwardKind"), lx + lw - 24, py + 58, right=True)
+            state = self.store.wtp_state(self.gid)
+            wtp_label = {"ra": "On your Want to Play", "local": "On Want to Play (RA Hub)"}.get(state, "+ Want to Play")
+            for k, label in enumerate(("Leaderboards", wtp_label)):
+                bx, by, bw, bh = lx + 24, py - 122 + k * 56, lw - 48, 46
+                on = self.card_focus and self.card_btn == k
+                g.rrect(bx, by, bw, bh, 12, c["panel_hi"] if on else c["panel_lo"])
+                if on:
+                    focus_ring(g, c, bx, by, bw, bh, 12)
+                col = c["accent"] if k == 1 and state else (c["text"] if on else c["dim"])
+                g.text(label, bx + bw // 2, by + bh // 2, 18, col, "bold", "center", valign="middle")
+            if self.card_note:
+                g.text(self.card_note, lx + lw // 2, py - 146, 14, c["good"], "bold", "center", max_w=lw - 40)
             return
         # comparison: one block per player
         people = [(self.store.user, "You", self.info()), (self.friend, self.friend, self.their_info())]
