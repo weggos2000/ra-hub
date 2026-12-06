@@ -89,10 +89,11 @@ class App:
         user, key = self.settings["username"], self.settings["api_key"]
         # each account gets its own API cache, so switching accounts never mixes data
         self.client = Client(user, key, os.path.join(self.data_dir, "api", user or "_none"), self.cafile)
-        self.store = Store(self.client)
+        self.store = Store(self.client, self.settings["local_friends"] or [])
         self.store.offline = bool(self.args.offline)
         if getattr(self.args, "hide_friends", False):  # for screenshots: keep other people out of them
-            self.store.friends, self.store.friend_summaries = [], {}
+            self.store.friends, self.store.friend_summaries, self.store.followers = [], {}, []
+            self.store.local_friends = []
         if getattr(self, "images", None) is None:
             self.images = ImageCache(self.g, self.client, os.path.join(self.data_dir, "images"))
             self.g.images = self.images

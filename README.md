@@ -9,6 +9,7 @@ A RetroAchievements app for handhelds running **CrossMix-OS** (made on a TrimUI 
 - **Home:** your last played game, recent unlocks, and a leaderboard widget against the people you follow
 - **Games:** every game with progress, sortable; open one to see all its achievements with filters (all, unlocked, locked, hardcore, softcore)
 - **Compare with friends:** open a game from a friend's page to see their unlocks next to yours
+- **Add friends:** search any username, add them to RA Hub, or scan a QR code to follow them on RetroAchievements from your phone. People who follow you show up as suggestions
 - **Leaderboard:** you and the people you follow, ranked by hardcore points, softcore points, both, or RetroPoints
 - **Profile:** points, rank, beaten and mastered games, and awards
 - **Hardcore-only mode:** hide everything you unlocked in softcore

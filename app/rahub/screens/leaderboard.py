@@ -159,7 +159,7 @@ class LeaderboardScreen(Screen):
 
     @property
     def subtitle(self):
-        return "you and the people you follow"
+        return "you and your friends"
 
     @property
     def mode(self):

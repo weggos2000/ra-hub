@@ -176,10 +176,12 @@ def achievement_badge(g, c, ach, x, y, size, unlocked=True):
 
 def btn_glyph(g, c, label, x, y):
     """Draw a controller button hint like (A); returns width used."""
-    colors = {"A": (232, 72, 72), "B": (240, 196, 60), "X": (80, 140, 240), "Y": (90, 196, 110)}
+    # Xbox-style face button colors
+    colors = {"A": (84, 176, 56), "B": (222, 58, 52), "X": (36, 120, 228), "Y": (246, 190, 28)}
     if label in colors:
         g.circle(x + 15, y + 15, 15, colors[label])
-        g.text(label, x + 15, y + 15, 17, (255, 255, 255), "bold", "center", valign="middle")
+        ink = (40, 30, 0) if label == "Y" else (255, 255, 255)
+        g.text(label, x + 15, y + 15, 17, ink, "bold", "center", valign="middle")
         return 30
     tw = g.text_size(label, 14, "bold")[0]
     g.rrect(x, y + 2, tw + 16, 26, 8, c["panel_hi"])

@@ -1,2 +1,2 @@
 """RA Hub: a RetroAchievements app for CrossMix-OS handhelds."""
-__version__ = "0.6"
+__version__ = "0.7"

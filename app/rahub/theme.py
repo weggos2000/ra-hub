@@ -92,7 +92,7 @@ DEFAULTS = {
     # look
     "layout": "Hybrid",
     "theme": "RetroAchievements",
-    "accent": "Theme",
+    "accent": "Theme", "local_friends": [],
     "art_backgrounds": True,
     "animations": True,
     "clock": "24-hour",

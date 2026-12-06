@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 API = "https://retroachievements.org/API/"
 MEDIA = "https://media.retroachievements.org"
-UA = "RAHub/0.6 (CrossMix handheld app)"
+UA = "RAHub/0.7 (CrossMix handheld app)"
 
 
 # App-wide display preferences the data helpers need (set by the app from settings).
@@ -164,9 +164,11 @@ class Store:
     """Holds everything the screens show. Loading runs in background threads;
     screens just read the attributes and redraw."""
 
-    def __init__(self, client):
+    def __init__(self, client, local_friends=()):
         self.c = client
         self.user = client.user
+        self.local_friends = list(local_friends)  # people added in RA Hub only (the API can't follow)
+        self.followers = None       # GetUsersFollowingMe results, loaded on demand
         self.summary = None
         self.progress = []
         self.awards = None
@@ -189,11 +191,67 @@ class Store:
         self.progress = (p or {}).get("Results", [])
         self.awards = self.c.cached("API_GetUserAwards", u=u)
         f = self.c.cached("API_GetUsersIFollow", count=100)
-        self.friends = (f or {}).get("Results", [])
+        self.friends = self._with_local((f or {}).get("Results", []))
         for fr in self.friends:
             s = self.c.cached("API_GetUserSummary", u=fr["User"], g=6, a=10)
             if s:
                 self.friend_summaries[fr["User"]] = s
+
+    def _with_local(self, followed):
+        """Followed people plus RA Hub-only friends (skipping anyone you already follow on RA)."""
+        names = {f["User"].lower() for f in followed}
+        out = list(followed)
+        for name in self.local_friends:
+            if name.lower() not in names:
+                s = self.friend_summaries.get(name) or {}
+                out.append({"User": name, "Points": s.get("TotalPoints", 0),
+                            "PointsSoftcore": s.get("TotalSoftcorePoints", 0), "IsFollowingMe": False,
+                            "Local": True})
+        return out
+
+    def follows_on_ra(self, name):
+        return any(f["User"].lower() == name.lower() and not f.get("Local") for f in self.friends)
+
+    def is_friend(self, name):
+        return any(f["User"].lower() == name.lower() for f in self.friends)
+
+    def add_local(self, name):
+        if name.lower() not in (n.lower() for n in self.local_friends):
+            self.local_friends.append(name)
+        self.friends = self._with_local([f for f in self.friends if not f.get("Local")])
+        self._bump()
+        if not self.offline:
+            def fn():
+                self.friend_summaries[name] = self.c.call("API_GetUserSummary", u=name, g=6, a=10)
+                self.friends = self._with_local([f for f in self.friends if not f.get("Local")])
+            self._run("friend-" + name, fn)
+
+    def remove_local(self, name):
+        self.local_friends = [n for n in self.local_friends if n.lower() != name.lower()]
+        self.friends = self._with_local([f for f in self.friends if not f.get("Local")])
+        self._bump()
+
+    def lookup_user(self, name, done):
+        """Look someone up by username in the background; done(profile or None, error or None)."""
+        def job():
+            try:
+                done(self.c.call("API_GetUserProfile", u=name), None)
+            except RAError as e:
+                done(None, "No user called \"%s\"" % name if "422" in str(e) or "404" in str(e) else str(e))
+            except Exception as e:
+                done(None, str(e))
+            self._bump()
+        threading.Thread(target=job, daemon=True).start()
+
+    def load_followers(self):
+        if self.followers is None:
+            self.followers = (self.c.cached("API_GetUsersFollowingMe", c=100) or {}).get("Results")
+        if self.offline:
+            return
+
+        def fn():
+            self.followers = self.c.call("API_GetUsersFollowingMe", c=100).get("Results", [])
+        self._run("followers", fn)
 
     def _bump(self):
         self.version += 1
@@ -227,7 +285,7 @@ class Store:
             self.updated = time.time()
 
         def friends():
-            self.friends = self.c.call("API_GetUsersIFollow", count=100).get("Results", [])
+            self.friends = self._with_local(self.c.call("API_GetUsersIFollow", count=100).get("Results", []))
             self._bump()
             for fr in list(self.friends):
                 time.sleep(0.4)  # stay well under RA's rate limit
@@ -236,6 +294,8 @@ class Store:
                     self._bump()
                 except Exception as e:
                     print("friend failed", fr["User"], e, flush=True)
+            # local friends' points come from their summaries, so rebuild once those are in
+            self.friends = self._with_local([f for f in self.friends if not f.get("Local")])
 
         self._run("me", me)
         self._run("friends", friends)

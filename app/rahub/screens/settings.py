@@ -230,7 +230,7 @@ class SettingsScreen(Screen):
                 color = (240, 110, 100) if key == "signout" else c["dim"]
                 g.text(value, rx + rw - 24, ry + 24, 20, color, "medium", "right")
         g.pop_clip()
-        foot = self.note or "RA Hub %s · data from retroachievements.org" % VERSION
+        foot = self.note or "RA Hub %s · made by weggos2000 · data from retroachievements.org" % VERSION
         g.text(foot, x + w // 2, y + h - 34, 16, c["faint"], "medium", "center")
 
 

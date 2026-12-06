@@ -384,4 +384,6 @@ class LoginScreen(Screen):
             g.blit(tex, qx, qy, size, size)
         g.text("Scan, paste your key,", rx + rw // 2, qy + size + 30, 17, c["dim"], "medium", "center")
         g.text("and tap Send", rx + rw // 2, qy + size + 54, 17, c["dim"], "medium", "center")
+        g.text("Phone and handheld must be on the same Wi-Fi", rx + rw // 2, qy + size + 86, 16, c["accent"], "bold",
+               "center", max_w=rw - 24)
         g.text(self.phone.url, rx + rw // 2, ly + lh - 40, 14, c["faint"], "medium", "center", max_w=rw - 24)

@@ -58,10 +58,15 @@ class FriendsScreen(Screen):
         return sorted_friends(self.app)
 
     def hints(self):
-        return [("A", "Open"), ("Y", "Leaderboard")]
+        return [("A", "Open") if self.items() else None, ("X", "Add friend"),
+                ("Y", "Leaderboard") if self.store.friends else None]
 
     def handle(self, btn):
         n = len(self.items())
+        if btn == "x":
+            from .addfriend import AddFriendScreen
+            self.app.push(AddFriendScreen(self.app))
+            return True
         if btn == "down" and n:
             self.sel = min(n - 1, self.sel + 1)
         elif btn == "up":
@@ -89,7 +94,7 @@ class FriendsScreen(Screen):
             elif self.store.friends:
                 msg = "Nobody's online right now (offline friends are hidden in Settings)"
             else:
-                msg = "You don't follow anyone yet. Follow people on retroachievements.org and they show up here."
+                msg = "No friends yet. Press X to add someone."
             return empty_note(g, c, msg, x, y, w, h)
         self.sel = min(self.sel, len(items) - 1)
         self.scroll.follow(self.sel * (self.ROW_H + 14), self.ROW_H, h - 32, len(items) * (self.ROW_H + 14))
@@ -113,7 +118,12 @@ def friend_row(g, app, f, x, y, w, h, focused, compact=False):
     s = app.store.friend_summaries.get(name) or {}
     pts = s.get("TotalPoints", f.get("Points", 0))
     soft = s.get("TotalSoftcorePoints", f.get("PointsSoftcore", 0))
-    g.text(name, tx, y + (12 if compact else 18), 20 if compact else 24, c["text"], "bold")
+    nw = g.text(name, tx, y + (12 if compact else 18), 20 if compact else 24, c["text"], "bold")
+    if f.get("Local") and not compact:
+        lx = tx + nw + 12
+        lw = g.text_size("RA HUB", 12, "bold")[0] + 14
+        g.rrect(lx, y + 23, lw, 20, 6, c["panel_hi"])
+        g.text("RA HUB", lx + 7, y + 25, 12, c["dim"], "bold")
     right = "%s pts" % "{:,}".format(int(pts or 0))
     g.text(right, x + w - 18, y + (12 if compact else 18), 17 if compact else 19, c["accent"], "bold", "right")
     share = hc_percent_text(int(pts or 0), int(soft or 0))
@@ -132,6 +142,7 @@ class FriendScreen(Screen):
         super().__init__(app)
         self.name = name
         self.title = name
+        self.confirm = False
         self.col = 0
         self.sel = [0, 0]
         self.scroll = [Scroller(), Scroller()]
@@ -144,11 +155,25 @@ class FriendScreen(Screen):
         return self.store.recent_games(s), self.store.recent_unlocks(s)
 
     def hints(self):
-        return [("A", "Compare game"), ("X", "Details") if self.col == 1 else None, ("B", "Back")]
+        local = self.is_local()
+        return [("A", "Compare game"), ("X", "Details") if self.col == 1 else None,
+                ("Y", "Press Y again to remove" if self.confirm else "Remove friend") if local else None, ("B", "Back")]
+
+    def is_local(self):
+        return any(f["User"] == self.name and f.get("Local") for f in self.store.friends)
 
     def handle(self, btn):
         games, unlocks = self.lists()
         lst = (games, unlocks)[self.col]
+        if btn == "y" and self.is_local():
+            if self.confirm:
+                self.store.remove_local(self.name)
+                self.app.settings["local_friends"] = list(self.store.local_friends)
+                self.app.pop()
+            else:
+                self.confirm = True
+            return True
+        self.confirm = False
         if btn == "b":
             self.app.pop()
         elif btn in ("left", "right"):
