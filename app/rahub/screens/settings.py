@@ -21,6 +21,10 @@ ITEMS = [
     ("animations", "Animations", "Smooth scrolling, transitions and the pulsing focus ring", "toggle"),
     ("clock", "Clock", "Time in the top-right corner", "choice"),
     ("battery", "Battery level", "Battery icon in the top-right corner", "toggle"),
+    "Sound",
+    ("sfx_volume", "Sound effects", "Clicks when you move and select, a chime for good news", "choice"),
+    ("music", "Music", "Background music while the app is open: pick a track, or Off", "choice"),
+    ("music_volume", "Music volume", "How loud the music plays", "choice"),
     "Achievements",
     ("hardcore_only", "Hardcore only", "Count only hardcore unlocks, points and awards, everywhere in the app", "toggle"),
     ("show_softcore", "Show softcore points", "Show softcore points next to hardcore (off in hardcore-only)", "toggle"),
@@ -56,7 +60,7 @@ class SettingsScreen(Screen):
 
     def options(self, key):
         if key == "ach_filter" and self.app.settings["hardcore_only"]:
-            return ["All", "Unlocked", "Locked"]
+            return ["All", "Unlocked", "Locked", "Missable"]
         if key == "leaderboard_mode":
             from .leaderboard import modes
             return modes()

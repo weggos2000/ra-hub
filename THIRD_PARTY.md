@@ -9,6 +9,8 @@ RA Hub's own code is MIT licensed (see `LICENSE`). The release also bundles:
 | [Noto Sans](https://notofonts.github.io/) and Noto Sans Symbols 2 | `app/fonts/` | SIL Open Font License 1.1. See `app/fonts/OFL.txt` |
 | Mozilla CA certificate bundle (via [certifi](https://github.com/certifi/python-certifi)) | `app/cacert.pem` | MPL 2.0 |
 
-SDL2, Python and Pillow are not bundled: they come with CrossMix-OS.
+The sound effects and music in `app/rahub/sounds/` are original, synthesized by `scripts/make-sounds.py`, and MIT licensed like the code.
+
+SDL2, SDL2_mixer, Python and Pillow are not bundled: they come with CrossMix-OS.
 
 RA Hub is not affiliated with RetroAchievements. Game art, badges and avatars are loaded from retroachievements.org.

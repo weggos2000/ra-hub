@@ -7,7 +7,8 @@ A RetroAchievements app for handhelds running **CrossMix-OS** (made on a TrimUI 
 ## Features
 
 - **Home widgets:** last played game, profile, recent unlocks, leaderboard, Achievement of the Week, stats, trophy case, friends, games, Want to Play and head-to-head. Choose which are on Home and their order (per layout) in Settings > Home screen; hidden ones are on page 2 (R2)
-- **Games:** every game with progress, sortable; open one to see all its achievements with filters (all, unlocked, locked, hardcore, softcore)
+- **Games:** every game with progress, sortable; open one to see all its achievements with filters (all, unlocked, locked, hardcore, softcore, missable)
+- **Missable achievements** are tagged in red, and each game shows how many missables you still need. Progression and win-condition achievements are tagged too
 - **Compare with friends:** open a game from a friend's page to see their unlocks next to yours
 - **Add friends:** search any username, add them to RA Hub, or scan a QR code to follow them on RetroAchievements from your phone. People who follow you show up as suggestions
 - **Leaderboard:** you and the people you follow, ranked by hardcore points, softcore points, both, or RetroPoints
@@ -22,6 +23,7 @@ A RetroAchievements app for handhelds running **CrossMix-OS** (made on a TrimUI 
 - **Sign in from your phone:** scan a QR code and type your API key on your phone, or use the on-screen keyboard
 - **Six layouts** with a live preview: Hybrid, Console, Dashboard, Spotlight, Sidebar and Minimal
 - **Ten themes** (including a light one) plus accent colors
+- **Sound:** UI sound effects and three background music tracks (Ambient, Lo-fi, Arcade), each with its own volume, or off
 - Wi-Fi signal and battery in the status bar, auto refresh, offline cache
 
 | | |

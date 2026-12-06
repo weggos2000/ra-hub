@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 API = "https://retroachievements.org/API/"
 MEDIA = "https://media.retroachievements.org"
-UA = "RAHub/0.8 (CrossMix handheld app)"
+UA = "RAHub/0.9 (CrossMix handheld app)"
 
 
 # App-wide display preferences the data helpers need (set by the app from settings).

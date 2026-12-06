@@ -405,6 +405,7 @@ def toggle_wtp(app, info, gid):
         return "Removed from Want to Play"
     st.add_wtp(wtp_entry(info, gid))
     save_wtp(app)
+    app.sound.play("chime")
     return "Added to Want to Play"
 
 

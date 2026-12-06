@@ -144,10 +144,40 @@ FILTERS = CHOICES["ach_filter"]
 
 def own_filters():
     """Hardcore/Softcore filters only make sense when softcore unlocks count."""
-    return ["All", "Unlocked", "Locked"] if PREFS["hardcore_only"] else FILTERS
+    return ["All", "Unlocked", "Locked", "Missable"] if PREFS["hardcore_only"] else FILTERS
+
+
+# RetroAchievements' achievement types; untyped ones get no tag
+MISSABLE_RED = (232, 88, 72)
+TYPE_TAGS = {"missable": "MISSABLE", "progression": "PROGRESSION", "win_condition": "WIN CONDITION"}
+
+
+def is_missable(a):
+    return (a.get("Type") or "") == "missable"
+
+
+def type_tag(g, c, a, x, y, right=False):
+    """Draws the achievement's type as a small tag; returns its width (0 if it has no type)."""
+    t = a.get("Type") or ""
+    label = TYPE_TAGS.get(t)
+    if not label:
+        return 0
+    col = {"missable": MISSABLE_RED, "progression": c["accent2"], "win_condition": c["mastered"]}[t]
+    tw = g.text_size(label, 13, "bold")[0] + 18
+    if right:
+        x -= tw
+    if t == "missable":  # the one that matters: filled, so it stands out
+        g.rrect(x, y, tw, 24, 12, col)
+        g.text(label, x + tw // 2, y + 12, 13, (255, 255, 255), "bold", "center", valign="middle")
+    else:
+        g.ring(x, y, tw, 24, 12, 2, col)
+        g.text(label, x + tw // 2, y + 12, 13, col, "bold", "center", valign="middle")
+    return tw
 
 
 def filter_achievements(achs, f):
+    if f == "Missable":
+        return [a for a in achs if is_missable(a)]
     if f == "Unlocked":
         return [a for a in achs if ach_unlocked(a)]
     if f == "Locked":
@@ -366,6 +396,13 @@ class GameScreen(Screen):
         g.text_lines(tl, lx + 24, ty, 24, c["text"], "bold", 31)
         g.text(info.get("ConsoleName") or "", lx + 24, ty + 31 * len(tl) + 4, 18, c["dim"], "medium")
         achs = (info.get("Achievements") or {}).values()
+        miss = [a for a in achs if is_missable(a)]
+        if miss and not self.friend:
+            left = sum(1 for a in miss if not ach_unlocked(a))
+            txt = "%d missable · %s" % (len(miss), ("%d still to get" % left) if left else "all done")
+            g.circle(lx + 30, ty + 31 * len(tl) + 45, 6, MISSABLE_RED if left else c["good"])
+            g.text(txt, lx + 44, ty + 31 * len(tl) + 34, 16, MISSABLE_RED if left else c["good"], "bold",
+                   max_w=lw - 68)
         possible = sum(int(a.get("Points") or 0) for a in achs)
         if not self.friend:
             got, total = progress_numbers(info)
@@ -471,6 +508,7 @@ def draw_achievement_row(g, c, a, x, y, w, h, focused, show_game=False):
         g.text(ago(when), tx + pw2 + 8, y + 64, 14, c["good"] if hard else c["dim"], "medium")
     elif not unlocked:
         g.text("Locked", tx, y + 64, 14, c["faint"], "medium")
+    type_tag(g, c, a, x + w - 14, y + h - 38, right=True)
     g.rrect(x + w - pw - 14, y + 14, pw, 26, 13, c["accent"] if unlocked else c["panel_lo"])
     g.text(pts, x + w - pw - 4, y + 17, 16, c["accent_text"] if unlocked else c["faint"], "bold")
 
@@ -506,7 +544,8 @@ def draw_compare_row(g, app, a, theirs, friend, x, y, w, h, focused, mine_known=
     pw = g.text_size(pts, 16, "bold")[0] + 20
     g.text(a.get("Title") or "", tx, y + 10, 20, c["text"] if (mine_ok or their_ok) else c["dim"], "bold",
            max_w=w - (tx - x) - pw - 30)
-    g.text(a.get("Description") or "", tx, y + 37, 16, c["dim"], "regular", max_w=w - (tx - x) - 24)
+    tag_w = type_tag(g, c, a, x + w - 14, y + 40, right=True)
+    g.text(a.get("Description") or "", tx, y + 37, 16, c["dim"], "regular", max_w=w - (tx - x) - 34 - tag_w)
     half = (w - (tx - x) - 20) // 2
     status_pill(g, c, app.store.user, "You", a, tx, y + 68, half - 10, mine_known)
     status_pill(g, c, friend, friend, theirs, tx + half, y + 68, half, their_known)
@@ -608,6 +647,10 @@ class AchievementPopup(Screen):
             yy += 30
         g.rrect(tx, yy + 10, 110, 32, 16, c["accent"])
         g.text("%s pts" % a.get("Points", 0), tx + 55, yy + 26, 18, c["accent_text"], "bold", "center", valign="middle")
+        type_tag(g, c, a, tx + 124, yy + 14)
+        if is_missable(a) and not unlocked:
+            g.text("Can be missed: check what it needs before you move on", tx, yy + 54, 15, MISSABLE_RED, "bold",
+                   max_w=tw)
         dlines = g.wrap(a.get("Description") or "", 21, "regular", pw - 72, 4)
         g.text_lines(dlines, px + 36, py + 230, 21, c["text"], "regular", 30)
         when, hard = unlock_info(a)

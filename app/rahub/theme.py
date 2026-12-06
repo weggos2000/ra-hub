@@ -112,6 +112,10 @@ DEFAULTS = {
     # general
     "start_tab": "Home",
     "auto_refresh": "Off",
+    # sound
+    "sfx_volume": "Medium",
+    "music": "Ambient",
+    "music_volume": "Low",
 }
 
 CHOICES = {
@@ -119,12 +123,15 @@ CHOICES = {
     "clock": ["24-hour", "12-hour", "Off"],
     "game_sort": ["Recent", "Progress", "Name", "Console"],
     "ach_order": ["Unlocked first", "Game order", "Points", "Rarest first", "Locked first"],
-    "ach_filter": ["All", "Unlocked", "Hardcore", "Softcore", "Locked"],
+    "ach_filter": ["All", "Unlocked", "Hardcore", "Softcore", "Locked", "Missable"],
     "friend_sort": ["Online first", "Points", "Name"],
     "leaderboard_mode": ["Hardcore", "Softcore", "Both", "RetroPoints"],
     "accent": list(ACCENTS),
     "start_tab": ["Home", "Games", "Friends", "Profile"],
     "auto_refresh": ["Off", "5 min", "15 min", "30 min"],
+    "sfx_volume": ["Off", "Low", "Medium", "High"],
+    "music": ["Off", "Ambient", "Lo-fi", "Arcade"],
+    "music_volume": ["Low", "Medium", "High"],
 }
 
 

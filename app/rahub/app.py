@@ -17,6 +17,7 @@ from .screens.home import ConsoleHome, TabRoot
 from .screens.login import LoginScreen
 from .screens.layouts import MinimalHome, SidebarRoot, SpotlightHome
 from .screens.widgets import DashboardGrid, WidgetGrid
+from .sound import Sound, sound_for
 from .screens.people import FriendsScreen, ProfileScreen
 from .screens.settings import SettingsScreen
 from .theme import Settings
@@ -41,6 +42,7 @@ class App:
         self.data_dir = data_dir
         self.args = args
         self.settings = Settings(os.path.join(data_dir, "settings.json"))
+        self.sound = Sound(self.settings)
         if args.layout:
             self.settings.data["layout"] = args.layout
         if args.theme:
@@ -109,6 +111,7 @@ class App:
     def apply_settings(self):
         datamod.PREFS["hardcore_only"] = bool(self.settings["hardcore_only"])
         uimod.ANIM["on"] = bool(self.settings["animations"])
+        self.sound.apply()
 
     def sign_in(self, user, key):
         self.settings.data["username"] = user
@@ -210,10 +213,15 @@ class App:
             self.running = False
             return
         if self.overlay is not None:
-            self.overlay.handle(btn)
+            self.sound.play(sound_for(btn, self.overlay.handle(btn) is not False))
             return
         top = self.stack[-1]
-        if top.handle(btn):
+        handled = top.handle(btn)
+        effect = sound_for(btn, handled)
+        if btn == "select" and not handled:
+            effect = "select"
+        self.sound.play(effect)
+        if handled:
             return
         if btn == "b":
             if len(self.stack) > 1:
@@ -336,6 +344,8 @@ class App:
 
     def run(self):
         self.init_sdl()
+        if not self.args.shot:  # screenshots stay silent
+            self.sound.start()
         self.init_data()
         self.rebuild()
         last = time.time()
@@ -364,6 +374,7 @@ class App:
             if self.args.shot:
                 time.sleep(0.01)
         self.images.pool.shutdown(wait=False, cancel_futures=True)
+        self.sound.quit()
         sdl2.SDL_Quit()
 
 

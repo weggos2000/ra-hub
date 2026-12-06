@@ -134,6 +134,7 @@ class AddFriendScreen(Screen):
             self.store.add_local(name)
             self.app.settings["local_friends"] = list(self.store.local_friends)
             self.note = "%s is now in your friends list" % name
+            self.app.sound.play("chime")
         elif action == "remove":
             self.store.remove_local(name)
             self.app.settings["local_friends"] = list(self.store.local_friends)

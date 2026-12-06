@@ -770,6 +770,7 @@ class HiddenPage(WidgetGrid):
                 k = cells[self.current(cells)][0]
                 layout = self.app.settings["layout"]
                 set_home_keys(self.app, layout, home_keys(self.app, layout) + [k])
+                self.app.sound.play("chime")
                 self.sel_key = None
                 if not self.keys():
                     self.app.pop()
