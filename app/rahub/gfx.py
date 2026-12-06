@@ -45,6 +45,7 @@ class Gfx:
         self.w, self.h = width, height
         self.font_dir = font_dir
         self.fonts = {}
+        self.glyph_fonts = {}  # (character, weight) -> font key that has it
         self.text_cache = LRU(600)
         self.shape_cache = {}
         self.clip_stack = []
@@ -63,7 +64,42 @@ class Gfx:
         "medium": "NotoSans-Medium.ttf",
         "bold": "NotoSans-Bold.ttf",
         "symbol": "NotoSansSymbols2-Regular.ttf",
+        "emoji": "NotoEmoji-Regular.ttf",
     }
+    FALLBACKS = ("symbol", "emoji")  # tried in order for characters the main font lacks
+    INVISIBLE = {0xFE0E, 0xFE0F, 0x200D}  # emoji style selectors and joiners: nothing to draw
+
+    def _font_for(self, ch, weight):
+        """Which font draws this character: weight, a fallback, or None (left out)."""
+        key = (ch, weight)
+        hit = self.glyph_fonts.get(key)
+        if hit is not None or key in self.glyph_fonts:
+            return hit
+        code = ord(ch)
+        pick = None
+        if code not in self.INVISIBLE:
+            for k in (weight,) + self.FALLBACKS:
+                if ttf.TTF_GlyphIsProvided32(self.font(20, k), code):
+                    pick = k
+                    break
+        self.glyph_fonts[key] = pick
+        return pick
+
+    def runs(self, s, weight):
+        """Splits s into [(text, font key)] so each piece is drawn by a font that has it.
+        Plain text (the usual case) comes back as a single run."""
+        if s.isascii():
+            return [(s, weight)]
+        out = []
+        for ch in s:
+            k = self._font_for(ch, weight)
+            if k is None:
+                continue
+            if out and out[-1][1] == k:
+                out[-1] = (out[-1][0] + ch, k)
+            else:
+                out.append((ch, k))
+        return out
 
     def font(self, size, weight="regular"):
         key = (weight, size)
@@ -79,9 +115,13 @@ class Gfx:
     def text_size(self, s, size, weight="regular"):
         if not s:
             return 0, 0
+        tw = th = 0
         w, h = ctypes.c_int(), ctypes.c_int()
-        ttf.TTF_SizeUTF8(self.font(size, weight), s.encode("utf-8"), ctypes.byref(w), ctypes.byref(h))
-        return w.value, h.value
+        for part, k in self.runs(s, weight):
+            ttf.TTF_SizeUTF8(self.font(size, k), part.encode("utf-8"), ctypes.byref(w), ctypes.byref(h))
+            tw += w.value
+            th = max(th, h.value)
+        return tw, th
 
     def fit(self, s, size, weight, max_w):
         """Shorten s with an ellipsis so it fits in max_w pixels."""
@@ -118,7 +158,7 @@ class Gfx:
         if hit:
             return hit
         c = sdl2.SDL_Color(color[0], color[1], color[2], 255)
-        surf = ttf.TTF_RenderUTF8_Blended(self.font(size, weight), s.encode("utf-8"), c)
+        surf = self._render_runs(self.runs(s, weight), size, c)
         if not surf:
             return (None, 0, 0)
         tex = sdl2.SDL_CreateTextureFromSurface(self.r, surf)
@@ -127,6 +167,32 @@ class Gfx:
         val = (tex, w, h)
         self.text_cache.put(key, val)
         return val
+
+    def _render_runs(self, runs, size, c):
+        """One surface for the whole string; pieces from different fonts sit on a shared baseline."""
+        if not runs:
+            return None
+        if len(runs) == 1:
+            return ttf.TTF_RenderUTF8_Blended(self.font(size, runs[0][1]), runs[0][0].encode("utf-8"), c)
+        parts = []
+        for part, k in runs:
+            f = self.font(size, k)
+            sf = ttf.TTF_RenderUTF8_Blended(f, part.encode("utf-8"), c)
+            if sf:
+                parts.append((sf, ttf.TTF_FontAscent(f)))
+        if not parts:
+            return None
+        asc = max(a for _sf, a in parts)
+        w = sum(sf.contents.w for sf, _a in parts)
+        h = max(asc - a + sf.contents.h for sf, a in parts)
+        out = sdl2.SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, sdl2.SDL_PIXELFORMAT_ARGB8888)
+        x = 0
+        for sf, a in parts:
+            sdl2.SDL_SetSurfaceBlendMode(sf, sdl2.SDL_BLENDMODE_NONE)  # pieces don't overlap: copy as-is
+            sdl2.SDL_BlitSurface(sf, None, out, sdl2.SDL_Rect(x, asc - a, sf.contents.w, sf.contents.h))
+            x += sf.contents.w
+            sdl2.SDL_FreeSurface(sf)
+        return out
 
     def text(self, s, x, y, size=24, color=(255, 255, 255), weight="regular", align="left",
              max_w=None, valign="top"):

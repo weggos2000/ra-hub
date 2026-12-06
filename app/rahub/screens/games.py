@@ -399,7 +399,9 @@ class GameScreen(Screen):
         miss = [a for a in achs if is_missable(a)]
         if miss and not self.friend:
             left = sum(1 for a in miss if not ach_unlocked(a))
-            txt = "%d missable · %s" % (len(miss), ("%d still to get" % left) if left else "all done")
+            got_m = len(miss) - left
+            txt = ("Missables: %d of %d unlocked" % (got_m, len(miss))) if left else \
+                ("Missables: all %d unlocked" % len(miss))
             g.circle(lx + 30, ty + 31 * len(tl) + 45, 6, MISSABLE_RED if left else c["good"])
             g.text(txt, lx + 44, ty + 31 * len(tl) + 34, 16, MISSABLE_RED if left else c["good"], "bold",
                    max_w=lw - 68)
