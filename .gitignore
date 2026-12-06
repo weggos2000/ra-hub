@@ -1,0 +1,10 @@
+# Your account, API key and caches live here on the handheld: never commit it
+app/data/
+data/
+settings.json
+*.log
+
+__pycache__/
+*.py[cod]
+dist/
+.DS_Store

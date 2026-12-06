@@ -1,0 +1,7 @@
+{
+  "label": "RA Hub",
+  "icon": "/mnt/SDCARD/Apps/RAHub/icon.png",
+  "launch": "launch.sh",
+  "description": "Your RetroAchievements: games, friends, unlocks",
+  "icontop": ""
+}
